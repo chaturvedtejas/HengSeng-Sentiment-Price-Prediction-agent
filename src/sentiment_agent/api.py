@@ -3,7 +3,7 @@
 The dashboard is never blocked by a slow run: the last good report keeps being served while a new one is built,
 and /api/status + the SSE stream expose step-by-step progress (source, assets, posts, Exa, model) and any error."""
 from __future__ import annotations
-import asyncio, json, logging, os, threading
+import asyncio, hmac, json, logging, os, threading
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -97,7 +97,10 @@ async def refresh(request: Request, x_admin_key: str | None = Header(default=Non
     Without one, only requests from this machine (loopback) may trigger a run, so a public deployment is never open."""
     key = os.getenv("ADMIN_KEY")
     host = request.client.host if request.client else ""
-    if key and x_admin_key != key:
+    # Any website open in the same browser can send a POST to localhost, so the page itself must be the sender.
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        raise HTTPException(403, "refresh must be started from the dashboard")
+    if key and not hmac.compare_digest((x_admin_key or "").encode(), key.encode()):
         raise HTTPException(401, "admin key required (enter the ADMIN_KEY from .env when the dashboard asks)")
     if not key and host not in ("127.0.0.1", "::1", "localhost", "testclient"):
         raise HTTPException(403, "refresh from other machines needs ADMIN_KEY set in .env")

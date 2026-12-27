@@ -333,7 +333,7 @@ def test_actor_fixture_normalises(path):
     items = json.loads(path.read_text(encoding="utf-8"))
     src_name = next(k for k in _SRC if path.name.startswith(k))
     exn = "KRX" if "_KRX" in path.name else "HKEX"
-    since = pd.Timestamp("2026-01-01", tz="UTC").to_pydatetime() if path.parent.name == "schema" else pd.Timestamp.now(tz="UTC").to_pydatetime() - pd.Timedelta(days=30)
+    since = pd.Timestamp("2026-01-01", tz="UTC").to_pydatetime()   # fixed: the saved posts get older every day
     df = normalize(items, _SRC[src_name], _TICK[exn], since, scoped=True if "_replies" in path.name else None)
     assert len(df) > 0, "no posts survived normalisation: compare raw keys with FIELD_MAP"
     assert df.ts_utc.dt.tz is not None and df.text.str.len().gt(0).all()
@@ -488,3 +488,28 @@ def test_slang_seen_in_the_live_run_is_scored():
     assert lexicon_score("嘩 匯豐係咪on9 又做蝕本生意") < 0 and lexicon_score("今日$150大把人買") > 0
     assert lexicon_score("지금 가격에 반토막 또") < 0 and lexicon_score("적정가 50만원 지금 너무 비싸") < 0
     assert lexicon_score("1년만 버텨도 다시 올라갈듯 존버가 승리") > 0
+
+
+def test_refresh_refuses_requests_from_other_websites(monkeypatch):
+    from fastapi.testclient import TestClient
+    from sentiment_agent import api
+    monkeypatch.delenv("ADMIN_KEY", raising=False)
+    monkeypatch.setattr(api, "_run_pipeline", lambda claimed=False: api.state.update(running=False))
+    client = TestClient(api.app)
+    assert client.post("/api/refresh", headers={"sec-fetch-site": "cross-site"}).status_code == 403
+    assert client.post("/api/refresh", headers={"sec-fetch-site": "same-origin"}).status_code == 200
+
+
+def test_export_keeps_scraped_text_inside_the_data(tmp_path, monkeypatch):
+    import re
+    from sentiment_agent import __main__ as cli
+    (tmp_path / "web").mkdir(); (tmp_path / "outputs").mkdir()
+    (tmp_path / "web" / "index.html").write_text("<!--DATA-->", encoding="utf-8")
+    report = {"post": "</script><script>alert(1)</script>"}
+    (tmp_path / "outputs" / "latest.json").write_text(json.dumps(report), encoding="utf-8")
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["sentiment_agent", "export"])
+    cli.main()
+    html = (tmp_path / "outputs" / "report.html").read_text(encoding="utf-8")
+    assert html.count("</script>") == 1
+    assert json.loads(re.search(r"__REPORT__=(.*)</script>", html).group(1)) == report

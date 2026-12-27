@@ -1,6 +1,5 @@
 from __future__ import annotations
 import argparse, json, logging, os
-from pathlib import Path
 from .config import ROOT, load_config
 
 
@@ -10,7 +9,7 @@ def main():
     r = sp.add_parser("run", help="run the pipeline once and write outputs/latest.json")
     r.add_argument("--mode", choices=["live", "keyless", "prices", "mock", "auto"], default=None)
     s = sp.add_parser("serve", help="run the real-time dashboard + API")
-    s.add_argument("--host", default="0.0.0.0"); s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8000)
     sp.add_parser("export", help="write a single-file offline report to outputs/report.html")
     pr = sp.add_parser("probe", help="run ONE actor for ONE ticker and print raw + normalised rows (debug field mappings)")
     pr.add_argument("exchange"); pr.add_argument("source"); pr.add_argument("symbol")
@@ -30,7 +29,8 @@ def main():
         uvicorn.run("sentiment_agent.api:app", host=a.host, port=a.port)
     elif a.cmd == "export":
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-        data = (ROOT / "outputs" / "latest.json").read_text(encoding="utf-8")
+        # Posts are written by strangers: "</script>" inside one must not end the script block.
+        data = (ROOT / "outputs" / "latest.json").read_text(encoding="utf-8").replace("<", "\\u003c")
         out = ROOT / "outputs" / "report.html"
         out.write_text(html.replace("<!--DATA-->", f"<script>window.__REPORT__={data}</script>"), encoding="utf-8")
         print(f"wrote {out}")

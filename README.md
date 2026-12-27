@@ -109,7 +109,7 @@ Pick a mode:
 Then:
 
 ```bash
-python -m sentiment_agent serve          # live dashboard at http://localhost:8000
+python -m sentiment_agent serve          # live dashboard at http://localhost:8000 (this computer only; --host 0.0.0.0 opens it to the network)
 python -m sentiment_agent export         # single-file report: outputs/report.html
 python -m sentiment_agent validate --tests   # requirement checklist + placebo test -> docs/VALIDATION.md
 ```
@@ -124,7 +124,7 @@ python -m sentiment_agent run --mode live
 ```
 One full live run cost **$2.10** of Apify credit (measured on 21 Nov 2026; `doctor` estimates up to $2.96, or $4.43 with a 1.5× margin), so the free credit allows about two full runs per month.
 
-Docker: `docker build -t hsi . && docker run -p 8000:8000 --env-file .env hsi`.
+Docker: `docker build -t hsi . && docker run -p 127.0.0.1:8000:8000 --env-file .env hsi`.
 
 ---
 
